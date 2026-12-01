@@ -1,0 +1,23 @@
+# Backoffice ElecTracker. Aucun port publié : joignable seulement par le réseau de l'API (tunnel Cloudflare).
+services:
+  admin:
+    build:
+      context: .
+      dockerfile: Dockerfile.static
+    image: electracker-admin:latest
+    container_name: electracker-admin
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    pids_limit: 50
+    networks: [elec]
+
+networks:
+  elec:
+    external: true
+    name: elec-api_default
