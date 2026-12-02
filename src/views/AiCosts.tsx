@@ -1,41 +1,45 @@
+import { useAdmin } from '../lib/admin';
 import { useApi } from '../lib/useApi';
 import { fmtUsd } from '../lib/format';
 import type { AiUsageRow } from '../lib/types';
+import { Async, Email, Empty } from '../components/ui';
 
-export default function AiCosts({ onUnauth }: { onUnauth: () => void }) {
-  const { data, error, loading } = useApi<{ items: AiUsageRow[] }>('/admin/ai-usage', onUnauth);
-  const total = data?.items.reduce((s, r) => s + r.costUsd, 0) ?? 0;
-  const max = Math.max(0.0001, ...(data?.items.map((r) => r.costUsd) ?? []));
+export default function AiCosts() {
+  const { onUnauth, version, openUser } = useAdmin();
+  const res = useApi<{ items: AiUsageRow[] }>('/admin/ai-usage', onUnauth, version);
 
   return (
     <>
       <header className="page-head">
         <h1>Coûts IA</h1>
-        <p className="muted">Lectures de compteur par IA du mois en cours, par compte (estimation d’après les jetons facturés).</p>
+        <p className="muted">Lectures de compteur par IA du mois, par compte (estimation d’après les jetons facturés).</p>
       </header>
-      {loading && !data && <p className="muted" role="status">Chargement…</p>}
-      {error && <p className="alert alert--error" role="alert">{error}</p>}
-      {data && data.items.length === 0 && <p className="empty">Aucune lecture ce mois-ci.</p>}
-      {data && data.items.length > 0 && (
-        <>
-          <p><strong>{fmtUsd(total)}</strong> <span className="muted">au total ce mois-ci</span></p>
-          <div className="table-wrap">
-            <table>
-              <thead><tr><th>Compte</th><th>Lectures</th><th>Coût</th><th /></tr></thead>
-              <tbody>
-                {data.items.map((r) => (
-                  <tr key={r.id}>
-                    <td>{r.email}</td>
-                    <td>{r.calls}</td>
-                    <td>{fmtUsd(r.costUsd)}</td>
-                    <td className="bar-cell"><div className="bar bar--thin" aria-hidden><span style={{ width: `${(r.costUsd / max) * 100}%` }} /></div></td>
-                  </tr>
+      <Async res={res}>
+        {(d) => {
+          if (d.items.length === 0) return <Empty title="Aucune lecture ce mois-ci" />;
+          const total = d.items.reduce((s, r) => s + r.costUsd, 0);
+          const calls = d.items.reduce((s, r) => s + r.calls, 0);
+          const max = Math.max(0.0001, ...d.items.map((r) => r.costUsd));
+          return (
+            <>
+              <div className="panel panel--summary">
+                <p className="figure">{fmtUsd(total)}<span> · {calls} lecture{calls > 1 ? 's' : ''} · {d.items.length} compte{d.items.length > 1 ? 's' : ''}</span></p>
+              </div>
+              <ul className="list list--table">
+                {d.items.map((r) => (
+                  <li key={r.id}>
+                    <button type="button" className="row row--ai" onClick={() => openUser(r.id)}>
+                      <span className="row-main"><span className="row-title"><Email value={r.email} /></span><span className="muted small">{r.calls} lecture{r.calls > 1 ? 's' : ''}</span></span>
+                      <span className="meter" aria-hidden><span style={{ width: `${(r.costUsd / max) * 100}%` }} /></span>
+                      <span className="row-cost">{fmtUsd(r.costUsd)}</span>
+                    </button>
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
+              </ul>
+            </>
+          );
+        }}
+      </Async>
     </>
   );
 }

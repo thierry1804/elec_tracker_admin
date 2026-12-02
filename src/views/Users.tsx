@@ -1,98 +1,63 @@
 import { useEffect, useState } from 'react';
-import { api, errorMessage } from '../lib/api';
+import { useAdmin } from '../lib/admin';
 import { useApi } from '../lib/useApi';
-import { fmtDate, planLabel } from '../lib/format';
 import type { AdminUser } from '../lib/types';
+import { Async, Empty, Icon, ICONS } from '../components/ui';
+import UserRow from '../components/UserRow';
 
 const PAGE = 25;
+const PLANS = [
+  { id: '', label: 'Tous' },
+  { id: 'premium', label: 'Premium' },
+  { id: 'free', label: 'Gratuit' },
+] as const;
 
-export default function Users({ onUnauth }: { onUnauth: () => void }) {
+export default function Users() {
+  const { onUnauth, version } = useAdmin();
   const [q, setQ] = useState('');
-  const [debounced, setDebounced] = useState('');
+  const [term, setTerm] = useState('');
   const [plan, setPlan] = useState('');
   const [offset, setOffset] = useState(0);
   useEffect(() => {
     const t = window.setTimeout(() => {
-      setDebounced(q);
+      setTerm(q.trim());
       setOffset(0);
     }, 300);
     return () => window.clearTimeout(t);
   }, [q]);
-
-  const path = `/admin/users?q=${encodeURIComponent(debounced)}&plan=${plan}&limit=${PAGE}&offset=${offset}`;
-  const { data, error, loading, reload } = useApi<{ total: number; items: AdminUser[] }>(path, onUnauth);
-  const [busy, setBusy] = useState<number | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-
-  const setUserPlan = async (u: AdminUser, body: { plan: 'free' | 'premium'; months?: number }) => {
-    setBusy(u.id);
-    setActionError(null);
-    try {
-      const r = await api('POST', `/admin/users/${u.id}/plan`, body);
-      if (r.status === 401) return onUnauth();
-      if (r.status !== 200) setActionError(errorMessage(r.data, `Erreur ${r.status}.`));
-      reload();
-    } catch {
-      setActionError('Serveur injoignable.');
-    } finally {
-      setBusy(null);
-    }
-  };
+  const res = useApi<{ total: number; items: AdminUser[] }>(`/admin/users?q=${encodeURIComponent(term)}&plan=${plan}&limit=${PAGE}&offset=${offset}`, onUnauth, version);
 
   return (
     <>
       <header className="page-head">
         <h1>Comptes</h1>
-        <p className="muted">Recherchez un compte et gérez son plan (offrir des mois, activer, repasser en gratuit).</p>
+        <p className="muted">Touchez un compte pour voir sa fiche et changer son plan.</p>
       </header>
       <div className="toolbar">
-        <input className="input" type="search" placeholder="Rechercher par e-mail" aria-label="Rechercher par e-mail" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select className="input" aria-label="Filtrer par plan" value={plan} onChange={(e) => { setPlan(e.target.value); setOffset(0); }}>
-          <option value="">Tous les plans</option>
-          <option value="premium">Premium</option>
-          <option value="free">Gratuit</option>
-        </select>
+        <div className="tabs" role="tablist" aria-label="Filtrer par plan">
+          {PLANS.map((p) => (
+            <button key={p.id} type="button" role="tab" aria-selected={plan === p.id} className={`tab${plan === p.id ? ' is-active' : ''}`} onClick={() => { setPlan(p.id); setOffset(0); }}>
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <label className="search search--sm">
+          <Icon d={ICONS.search} size={18} />
+          <input type="search" placeholder="Rechercher par e-mail" aria-label="Rechercher par e-mail" value={q} onChange={(e) => setQ(e.target.value)} />
+        </label>
       </div>
-      {error && <p className="alert alert--error" role="alert">{error}</p>}
-      {actionError && <p className="alert alert--error" role="alert">{actionError}</p>}
-      {loading && !data && <p className="muted" role="status">Chargement…</p>}
-      {data && data.items.length === 0 && <p className="empty">Aucun compte trouvé.</p>}
-      {data && data.items.length > 0 && (
-        <>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr><th>Compte</th><th>Plan</th><th>Compteurs</th><th>Lectures IA (mois)</th><th>Inscrit le</th><th /></tr>
-              </thead>
-              <tbody>
-                {data.items.map((u) => (
-                  <tr key={u.id}>
-                    <td>{u.email} {u.isAdmin && <span className="badge">admin</span>}</td>
-                    <td><span className={`badge badge--${u.plan}`}>{planLabel(u)}</span></td>
-                    <td>{u.usage.compteurs}</td>
-                    <td>{u.usage.aiThisMonth}</td>
-                    <td>{fmtDate(u.createdAt)}</td>
-                    <td className="actions">
-                      <button type="button" className="btn" disabled={busy === u.id} onClick={() => void setUserPlan(u, { plan: 'premium', months: 1 })}>+1 mois</button>
-                      <button type="button" className="btn" disabled={busy === u.id} onClick={() => void setUserPlan(u, { plan: 'premium', months: 12 })}>+1 an</button>
-                      {u.plan === 'premium' ? (
-                        <button type="button" className="btn btn--danger" disabled={busy === u.id} onClick={() => window.confirm(`Repasser ${u.email} en gratuit ?`) && void setUserPlan(u, { plan: 'free' })}>Gratuit</button>
-                      ) : (
-                        <button type="button" className="btn btn--primary" disabled={busy === u.id} onClick={() => void setUserPlan(u, { plan: 'premium' })}>Premium à vie</button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="pager">
-            <span className="muted small">{offset + 1}–{Math.min(offset + PAGE, data.total)} sur {data.total}</span>
-            <button type="button" className="btn" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>Précédent</button>
-            <button type="button" className="btn" disabled={offset + PAGE >= data.total} onClick={() => setOffset(offset + PAGE)}>Suivant</button>
-          </div>
-        </>
-      )}
+      <Async res={res}>
+        {(d) => d.items.length === 0 ? <Empty title="Aucun compte trouvé" /> : (
+          <>
+            <ul className="list list--table">{d.items.map((u) => <UserRow key={u.id} user={u} detailed />)}</ul>
+            <div className="pager">
+              <span className="muted small">{offset + 1}–{Math.min(offset + PAGE, d.total)} sur {d.total}</span>
+              <button type="button" className="btn" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>Précédent</button>
+              <button type="button" className="btn" disabled={offset + PAGE >= d.total} onClick={() => setOffset(offset + PAGE)}>Suivant</button>
+            </div>
+          </>
+        )}
+      </Async>
     </>
   );
 }

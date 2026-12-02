@@ -8,9 +8,10 @@ export interface Loaded<T> {
   reload: () => void;
 }
 
-/** Charge une ressource admin ; 401 → `onUnauth`, 403 → message d'accès refusé. */
-export function useApi<T>(path: string, onUnauth: () => void): Loaded<T> {
-  const [data, setData] = useState<T | null>(null);
+/** Charge une ressource admin (recharge quand `path` ou `version` change) ; 401 → `onUnauth`. */
+export function useApi<T>(path: string, onUnauth: () => void, version = 0): Loaded<T> {
+  // La donnée garde le chemin dont elle vient : un autre filtre n'affiche jamais les résultats du précédent.
+  const [loaded, setLoaded] = useState<{ path: string; data: T } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [tick, setTick] = useState(0);
@@ -23,7 +24,7 @@ export function useApi<T>(path: string, onUnauth: () => void): Loaded<T> {
         if (!alive) return;
         if (r.status === 401) return onUnauth();
         if (r.status === 200) {
-          setData(r.data);
+          setLoaded({ path, data: r.data });
           setError(null);
         } else setError(errorMessage(r.data, r.status === 403 ? 'Accès refusé.' : `Erreur ${r.status}.`));
       })
@@ -32,8 +33,8 @@ export function useApi<T>(path: string, onUnauth: () => void): Loaded<T> {
     return () => {
       alive = false;
     };
-  }, [path, tick, onUnauth]);
+  }, [path, tick, version, onUnauth]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
-  return { data, error, loading, reload };
+  return { data: loaded?.path === path ? loaded.data : null, error, loading, reload };
 }

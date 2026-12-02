@@ -3,3 +3,4 @@ dist
 .env.local
 .env.production
 *.tsbuildinfo
+.impeccable/review/

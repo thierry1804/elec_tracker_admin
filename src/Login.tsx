@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { GOOGLE_CLIENT_ID } from './lib/api';
+import { Icon, ICONS } from './components/ui';
 
 interface GoogleId {
   initialize: (c: { client_id: string; callback: (r: { credential: string }) => void; ux_mode?: 'popup'; auto_select?: boolean }) => void;
@@ -45,7 +46,7 @@ export default function Login({ onCredential, message }: { onCredential: (c: str
   return (
     <main className="login">
       <div className="login-card">
-        <span className="brand-mark" aria-hidden>⚡</span>
+        <span className="brand-mark"><Icon d={ICONS.bolt} size={20} /></span>
         <h1>Backoffice ElecTracker</h1>
         <p className="muted">Réservé aux administrateurs. Connectez-vous avec votre compte Google.</p>
         {message && <p className="alert alert--error" role="alert">{message}</p>}
